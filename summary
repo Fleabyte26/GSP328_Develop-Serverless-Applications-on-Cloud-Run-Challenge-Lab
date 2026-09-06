@@ -1,0 +1,61 @@
+Lab Overview: Develop Serverless Applications on Cloud Run (Challenge Lab - Pet Theory)
+
+1. Deprecated Base Images & Archived Debian Mirrors
+
+The Gotcha: The base Dockerfile often references legacy runtimes (like node:12-slim or older Debian Stretch/Buster images). When Cloud Build triggers apt-get update, the build crashes immediately with 404 Not Found because the upstream Debian repositories have been moved to the archive servers.
+
+The Fix: Patch the Dockerfile base image directly before running the build. Swapping the top line to a maintained release (such as node:18-slim or newer) immediately resolves package repository mirrors without altering the underlying application logic.
+
+2. Silent Organization Policy Region Constraints
+
+The Gotcha: Cloud Shell or default gcloud environments may fall back to an arbitrary default compute region (e.g., europe-west4). When deploying services, the operation abruptly halts with FAILED_PRECONDITION: Constraint constraints/gcp.resourceLocations violated.
+
+The Fix: Explicitly pin the allowed lab region (typically us-east4 or us-central1 as defined in that session's lab brief) across your core configuration right after spinning up Cloud Shell:
+
+Bash
+gcloud config set run/region <LAB_ASSIGNED_REGION>
+Ensure every subsequent gcloud run deploy command explicitly includes the matching --region flag.
+
+3. Dynamic Resource Suffixes vs. Hardcoded Cheatsheets
+
+The Gotcha: Unlike standard guided walkthroughs, this challenge lab appends dynamic random integers to every resource name (e.g., public-billing-service-696, billing-prod-service-272, frontend-service-sa-383). Copy-pasting boilerplate commands from third-party guides or prior runs results in 0/20 checks because the tracking scripts look for exact string matches generated for that specific student session.
+
+The Fix: Treat the task parameter tables as variables. Copy the unique service names, image tags, and service account IDs directly from the assigned session table.
+
+4. Public vs. Private IAM Authentication Flips
+
+The Gotcha: Cloud Run defaults to private, but the lab alternates between public services (--allow-unauthenticated) and private backend services (--no-allow-unauthenticated). Omitting these flags or mixing up the staging vs. production privacy model causes the verification bot's automated endpoint probe to fail.
+
+The Fix:
+
+Task 1 & Task 2: Require public access (--allow-unauthenticated).
+
+Task 3 & Task 5: Require authenticated access (--no-allow-unauthenticated).
+
+Task 7: Re-opens the production frontend to the public (--allow-unauthenticated) while using service identity to invoke the private backend.
+
+5. Assessment Bot Traffic Verification Delay
+
+The Gotcha: Simply deploying the service with a status of Ready is often not enough to trip the green checkmark. The assessment engine specifically checks for inbound traffic or a recent successful HTTP status code in the service metrics.
+
+The Fix: Always hit the deployed URL immediately after deployment before clicking "Check my progress":
+
+For public endpoints: A simple curl -X GET $SERVICE_URL
+
+For private endpoints: Pass an identity token via header:
+
+Bash
+curl -X GET -H "Authorization: Bearer $(gcloud auth print-identity-token)" $SERVICE_URL
+Allow 20–30 seconds for the metrics pipeline to record the request before clicking the check button.
+
+6. Cloud Run Invoker Role Binding Nuance
+
+The Gotcha: Granting IAM permissions at the project level will often fail the specific lab checkpoint. The lab verification script explicitly inspects the service-level IAM policy of the private backend service.
+
+The Fix: Bind the roles/run.invoker role directly to the specific Cloud Run service resource rather than via project-wide IAM:
+
+Bash
+gcloud run services add-iam-policy-binding <PRIVATE_BACKEND_SERVICE> \
+  --region=<REGION> \
+  --member="serviceAccount:<FRONTEND_SA>@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="roles/run.invoker"
